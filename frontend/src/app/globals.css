@@ -1,0 +1,121 @@
+@import "tailwindcss";
+@config "../../tailwind.config.js";
+
+
+@layer utilities {
+  :root {
+    /* Notion 风格亮色主题：灰色背景 + 白色卡片 */
+    --background: 0 0% 96%;
+    /* #F5F5F5 - 浅灰背景 */
+    --foreground: 0 0% 3.9%;
+    /* 深色文字，加深到几乎纯黑 */
+
+    /* Brand Primary */
+    --primary: 350 100% 29%;
+    --primary-foreground: 0 0% 100%;
+
+    /* 卡片 - 纯白，与灰色背景形成对比 */
+    --card: 0 0% 100%;
+    /* 纯白卡片 */
+    --card-foreground: 0 0% 9%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 9%;
+
+    --secondary: 0 0% 96%;
+    --secondary-foreground: 0 0% 9%;
+
+    --muted: 0 0% 96%;
+    --muted-foreground: 0 0% 40%;
+
+    --accent: 0 0% 96%;
+    --accent-foreground: 0 0% 9%;
+
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 0 0% 100%;
+
+    /* 边框 - 微弱但可见 */
+    --border: 0 0% 90%;
+    --input: 0 0% 90%;
+    --ring: 350 100% 29%;
+
+    --radius: 0.75rem;
+
+    /* 侧边栏 - 亮色模式下为纯白 */
+    --sidebar: 0 0% 100%;
+  }
+
+  .dark {
+    /* Notion 风格暗色主题：完全参考 Notion 配色 */
+    --background: 0 0% 10%;
+    /* #191919 - 主背景 */
+    --foreground: 0 0% 90%;
+    /* #E5E5E5 - 主文字 */
+
+    /* 主题色 - 暗色模式下使用高亮白作为主按钮，更显 Premium */
+    --primary: 0 0% 93%;
+    --primary-foreground: 0 0% 10%;
+
+    /* 卡片 - 清晰层次 */
+    --card: 0 0% 15%;
+    /* #262626 - 卡片 */
+    --card-foreground: 0 0% 90%;
+
+    /* 弹窗 */
+    --popover: 0 0% 15%;
+    --popover-foreground: 0 0% 90%;
+
+    /* 次要色 - hover 时的背景 */
+    --secondary: 0 0% 16%;
+    --secondary-foreground: 0 0% 90%;
+
+    /* Muted - 极轻微的背景差异 */
+    --muted: 0 0% 13%;
+    --muted-foreground: 0 0% 50%;
+    /* 次要文字更暗 */
+
+    /* Accent */
+    --accent: 0 0% 16%;
+    --accent-foreground: 0 0% 90%;
+
+    /* 错误色 */
+    --destructive: 0 72% 55%;
+    --destructive-foreground: 0 0% 100%;
+
+    /* 边框 - 极其微弱，几乎看不见 */
+    --border: 0 0% 18%;
+    /* 仅比背景亮 5% */
+    --input: 0 0% 16%;
+    --ring: 350 85% 55%;
+
+    /* 圆角 - 更大更柔和 */
+    --radius: 0.75rem;
+
+    /* 侧边栏 - 暗色模式下与背景一致 */
+    --sidebar: 0 0% 12.5%;
+  }
+}
+
+@layer base {
+  * {
+    border-color: hsl(var(--border));
+  }
+
+  html {
+    /* 移动端默认字号稍微调大一点，提升可读性 */
+    font-size: 16px;
+  }
+
+  body {
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+    line-height: 1.625; /* leading-relaxed */
+    letter-spacing: -0.011em; /* tracking-tight approximation for SF Pro */
+    /* 优化移动端字体抗锯齿 - 暂时移除以恢复字体浓度 */
+    /* -webkit-font-smoothing: antialiased; */
+    /* -moz-osx-font-smoothing: grayscale; */
+    overscroll-behavior-x: none;
+    transition: background-color 0.3s ease, color 0.3s ease;
+  }
+
+}
