@@ -28,3 +28,13 @@ test-results/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Only top-level subject files belong to the distributed question packs.
+!/datasets/
+/datasets/*
+!/datasets/law-exam/
+!/datasets/law-master/
+/datasets/law-exam/*
+/datasets/law-master/*
+!/datasets/law-exam/*.json
+!/datasets/law-master/*.json

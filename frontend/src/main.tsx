@@ -38,6 +38,7 @@ type Page = (typeof tabs)[number][0] | "subject" | "study";
 function App() {
   const [home, setHome] = useState<Home>();
   const [view, setView] = useState<View>();
+  const [track, setTrack] = useState("全部");
   const [subjectId, setSubjectId] = useState(0);
   const [page, setPage] = useState<Page>("home");
   const [error, setError] = useState("");
@@ -102,7 +103,7 @@ function App() {
       }
     });
   }, []);
-  const start: Start = (subject, mode, count = 10, minutes = 15, topic) =>
+  const start: Start = (subject, mode, count = 10, minutes = 15, topic, kind) =>
     action("start", {
       id: crypto.randomUUID(),
       subject: subject.id,
@@ -110,6 +111,7 @@ function App() {
       count,
       minutes,
       topic,
+      kind,
     });
   const resume = (id: string) => action("open", { id });
   const subject = home?.subjects.find((s) => s.id === subjectId);
@@ -164,6 +166,8 @@ function App() {
             {page === "home" && (
               <Library
                 home={home}
+                track={track}
+                setTrack={setTrack}
                 start={start}
                 resume={resume}
                 navigate={navigate}
@@ -174,12 +178,19 @@ function App() {
               />
             )}
             {page === "exam" && (
-              <ExamSetup subjects={home.subjects} start={start} />
+              <ExamSetup subjects={home.subjects} track={track} start={start} />
             )}
             {page === "subject" && subject && (
               <Analysis s={subject} start={start} />
             )}
-            {page === "import" && <ImportBank done={() => navigate("home")} />}
+            {page === "import" && (
+              <ImportBank
+                done={() => {
+                  setTrack("全部");
+                  navigate("home");
+                }}
+              />
+            )}
             {page === "history" && (
               <div className="stack">
                 <h1>学习记录</h1>

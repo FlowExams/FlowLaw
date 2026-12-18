@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { questionTypeLabel } from "@/features/quiz/question-type";
 import {
   ArrowRight,
   BookOpen,
@@ -28,6 +29,7 @@ export type Start = (
   count?: number,
   minutes?: number,
   topic?: string,
+  kind?: number,
 ) => void;
 
 export function Records({
@@ -119,64 +121,103 @@ export function Analysis({ s, start }: { s: Subject; start: Start }) {
           收藏 · {s.stars}
         </Button>
       </div>
-      <Card className="panel stack">
-        <div>
-          <h2>知识热力图</h2>
+      {s.track && (
+        <Card className="panel stack-sm">
+          <h2>分题型练习</h2>
           <p className="hint">
-            选择知识点开始专项练习。颜色取决于已练题目的正确率。
+            正确率 {s.done ? Math.round((100 * s.right) / s.done) + "%" : "—"} ·
+            答对 {s.right} 题 · 待复习 {s.done - s.right} 题
           </p>
-        </div>
-        <KnowledgeHeatmapLegend />
-        <div className="grid gap-2 sm:grid-cols-2">
-          {s.topics.map((t) => {
-            const level = tile(t);
-            return (
-              <button
-                key={t.name}
-                className="topic"
-                onClick={() => start(s, "focus", 10, undefined, t.name)}
-              >
-                <span
-                  className="swatch"
-                  style={{
-                    background: getKnowledgeHeatmapNodeColor({
-                      level: "P",
-                      mastery_state: level.state,
-                    }),
-                  }}
-                />
-                <div className="flex-1 text-left">
-                  <b>{t.name}</b>
-                  <p className="hint">
-                    答对 {t.right} / 已练 {t.done} · 共 {t.total} 题
-                  </p>
-                </div>
-                <span className="hint">{level.name}</span>
-                <ChevronRight size={15} />
-              </button>
-            );
-          })}
-        </div>
-      </Card>
+          {s.kinds.map((k) => (
+            <button
+              className="topic"
+              key={k.kind}
+              onClick={() =>
+                start(s, "random", 10, undefined, undefined, k.kind)
+              }
+            >
+              <span className="flex-1 text-left">
+                <strong>{questionTypeLabel(k.kind)}</strong>
+                <span className="hint block">
+                  已练 {k.done} / {k.total} · 答对 {k.right}
+                </span>
+              </span>
+              随机练习 <ChevronRight size={15} />
+            </button>
+          ))}
+        </Card>
+      )}
+      {!!s.topics.length && (
+        <Card className="panel stack">
+          <div>
+            <h2>知识热力图</h2>
+            <p className="hint">
+              选择知识点开始专项练习。颜色取决于已练题目的正确率。
+            </p>
+          </div>
+          <KnowledgeHeatmapLegend />
+          <div className="grid gap-2 sm:grid-cols-2">
+            {s.topics.map((t) => {
+              const level = tile(t);
+              return (
+                <button
+                  key={t.name}
+                  className="topic"
+                  onClick={() => start(s, "focus", 10, undefined, t.name)}
+                >
+                  <span
+                    className="swatch"
+                    style={{
+                      background: getKnowledgeHeatmapNodeColor({
+                        level: "P",
+                        mastery_state: level.state,
+                      }),
+                    }}
+                  />
+                  <div className="flex-1 text-left">
+                    <b>{t.name}</b>
+                    <p className="hint">
+                      答对 {t.right} / 已练 {t.done} · 共 {t.total} 题
+                    </p>
+                  </div>
+                  <span className="hint">{level.name}</span>
+                  <ChevronRight size={15} />
+                </button>
+              );
+            })}
+          </div>
+        </Card>
+      )}
     </div>
   );
 }
 
 export function Library({
   home,
+  track,
+  setTrack,
   start,
   analyze,
   navigate,
   resume,
 }: {
   home: Home;
+  track: string;
+  setTrack: (track: string) => void;
   start: Start;
   analyze: (s: Subject) => void;
   navigate: (page: "import" | "history" | "exam") => void;
   resume: (id: string) => void;
 }) {
+  const tracks = [...new Set(home.subjects.map((s) => s.track || "自建"))];
+  const visible = home.subjects.filter(
+    (s) => track === "全部" || (s.track || "自建") === track,
+  );
+  const recent = home.runs.filter((r) =>
+    visible.some((s) => s.id === r.subject),
+  );
   const sum = (key: "done" | "total" | "stars" | "right") =>
-    home.subjects.reduce((n, s) => n + s[key], 0);
+    visible.reduce((n, s) => n + s[key], 0);
   return (
     <div className="stack">
       <header className="row justify-between">
@@ -186,6 +227,33 @@ export function Library({
           导入题库
         </Button>
       </header>
+      {home.available > home.subjects.filter((s) => s.track).length && (
+        <Card className="panel row justify-between">
+          <div>
+            <h2>法考与法硕题库</h2>
+            <p className="hint">
+              本机有 {home.available} 个科目文件，可按需安装。
+            </p>
+          </div>
+          <Button onClick={() => navigate("import")}>
+            选择科目 <ArrowRight />
+          </Button>
+        </Card>
+      )}
+      {tracks.length > 1 && (
+        <div className="row" role="group" aria-label="考试方向">
+          {["全部", ...tracks].map((t) => (
+            <Button
+              key={t}
+              aria-pressed={track === t}
+              variant={track === t ? "default" : "outline"}
+              onClick={() => setTrack(t)}
+            >
+              {t}
+            </Button>
+          ))}
+        </div>
+      )}
       <Card className="metrics">
         {[
           ["已练题目", sum("done") + " / " + sum("total")],
@@ -201,12 +269,10 @@ export function Library({
       <section className="stack-sm">
         <div>
           <h2>心流模式</h2>
-          <p className="hint">
-            提交后查看解析。点击科目可重练错题或查看收藏。
-          </p>
+          <p className="hint">提交后查看答案。点击科目可重练错题或查看收藏。</p>
         </div>
         <div className="subjects">
-          {home.subjects.map((s) => (
+          {visible.map((s) => (
             <FlowSubjectActionCard
               key={s.id}
               name={s.name}
@@ -235,7 +301,7 @@ export function Library({
           </Button>
         </Card>
       </section>
-      {home.runs.length > 0 && (
+      {recent.length > 0 && (
         <section className="stack-sm">
           <div className="row justify-between">
             <h2>最近学习</h2>
@@ -244,7 +310,7 @@ export function Library({
               <ChevronRight />
             </Button>
           </div>
-          <Records rows={home.runs.slice(0, 3)} resume={resume} />
+          <Records rows={recent.slice(0, 3)} resume={resume} />
         </section>
       )}
     </div>
@@ -253,16 +319,26 @@ export function Library({
 
 export function ExamSetup({
   subjects,
+  track,
   start,
 }: {
   subjects: Subject[];
+  track: string;
   start: Start;
 }) {
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(() =>
+    Math.max(
+      0,
+      subjects.findIndex((s) => (s.track || "自建") === track),
+    ),
+  );
+  const [kind, setKind] = useState(0);
   const s = subjects[index];
   const [count, setCount] = useState(String(Math.min(10, s?.total || 1)));
   const [minutes, setMinutes] = useState("15");
   if (!s) return <p>请先导入题目。</p>;
+  const limit = (k: number) =>
+    Math.min(100, s.kinds.find((v) => v.kind === k)?.total ?? s.total);
   return (
     <div className="stack">
       <h1>模拟考试</h1>
@@ -271,7 +347,14 @@ export function ExamSetup({
           className="stack"
           onSubmit={(e) => {
             e.preventDefault();
-            start(s, "exam", Number(count), Number(minutes));
+            start(
+              s,
+              "exam",
+              Number(count),
+              Number(minutes),
+              undefined,
+              kind || undefined,
+            );
           }}
         >
           <label>
@@ -281,6 +364,7 @@ export function ExamSetup({
               onChange={(e) => {
                 const i = Number(e.target.value);
                 setIndex(i);
+                setKind(0);
                 setCount(String(Math.min(10, subjects[i].total)));
               }}
             >
@@ -291,6 +375,26 @@ export function ExamSetup({
               ))}
             </select>
           </label>
+          {s.track && (
+            <label>
+              考试题型
+              <select
+                value={kind}
+                onChange={(e) => {
+                  const next = Number(e.target.value);
+                  setKind(next);
+                  setCount(String(Math.min(Number(count) || 10, limit(next))));
+                }}
+              >
+                <option value={0}>全部题型</option>
+                {s.kinds.map((k) => (
+                  <option key={k.kind} value={k.kind}>
+                    {questionTypeLabel(k.kind)}（{k.total} 题）
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <label>
               题目数量
@@ -298,7 +402,7 @@ export function ExamSetup({
                 required
                 type="number"
                 min={1}
-                max={Math.min(100, s.total)}
+                max={limit(kind)}
                 value={count}
                 onChange={(e) => setCount(e.target.value)}
               />
@@ -317,7 +421,7 @@ export function ExamSetup({
           </div>
           <p className="hint">
             随机抽题，每题 1
-            分，多选题须全部选对。选择后自动保存，离开页面仍会计时，到时自动交卷。
+            分，多选题和不定项选择题须全部选对。选择后自动保存，离开页面仍会计时，到时自动交卷。
           </p>
           <Button className="justify-self-start">
             开始考试

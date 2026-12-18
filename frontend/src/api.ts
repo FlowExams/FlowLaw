@@ -14,7 +14,12 @@ export type Stats = {
   total: number;
   stars: number;
 };
-export type Subject = Stats & { id: number; topics: Stats[] };
+export type Subject = Stats & {
+  id: number;
+  track: string | null;
+  topics: Stats[];
+  kinds: (Stats & { kind: number })[];
+};
 export type Run = {
   id: string;
   name: string;
@@ -31,6 +36,7 @@ export type HistoryRow = Run & {
   answered: number;
 };
 export type Home = {
+  available: number;
   subjects: Subject[];
   runs: HistoryRow[];
   provider: string | null;
@@ -65,7 +71,7 @@ export async function api<T>(
     method: "POST",
     headers: { "Content-Type": "application/json", "X-FlowLaw": "1" },
     body: JSON.stringify(data),
-    signal: AbortSignal.timeout(40000),
+    signal: AbortSignal.timeout(op === "install" ? 120000 : 40000),
   }).catch(() => {
     throw new Error("连接中断，请确认本地服务正在运行。");
   });

@@ -30,9 +30,11 @@ export function QuizHeader({
             题目 {currentQuestionIndex + 1}/{totalQuestions}
           </span>
         </div>
-        <Badge variant="secondary" className="font-normal text-xs">
-          {knowledgePointName}
-        </Badge>
+        {knowledgePointName && (
+          <Badge variant="secondary" className="font-normal text-xs">
+            {knowledgePointName}
+          </Badge>
+        )}
       </div>
     </div>
   );

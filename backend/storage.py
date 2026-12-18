@@ -12,13 +12,12 @@ def connect(path):
 
 def initialize(db):
     version = db.execute("PRAGMA user_version").fetchone()[0]
-    if version == 1:
+    if version == 2:
         return
-    if version != 0:
+    if version not in (0, 1):
         raise RuntimeError("数据文件版本不兼容")
-    with db:
-        db.executescript("""
-        BEGIN IMMEDIATE;
+    initial = (
+        """
         CREATE TABLE subjects(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE);
         CREATE TABLE questions(
           id INTEGER PRIMARY KEY, subject INT NOT NULL REFERENCES subjects, topic TEXT NOT NULL,
@@ -37,6 +36,22 @@ def initialize(db):
           correct INT, graded INT, PRIMARY KEY(run,pos), UNIQUE(run,question)
         );
         CREATE INDEX grades ON slots(question,graded);
-        PRAGMA user_version=1;
-        """)
-        bank.add(db, bank.sample())
+    """
+        if version == 0
+        else ""
+    )
+    with db:
+        db.executescript(
+            "BEGIN IMMEDIATE;"
+            + initial
+            + """
+        CREATE TABLE packs(
+          id TEXT PRIMARY KEY, track TEXT NOT NULL, version TEXT NOT NULL,
+          subject INT NOT NULL UNIQUE REFERENCES subjects
+        );
+        CREATE INDEX by_kind ON questions(subject,topic,kind);
+        PRAGMA user_version=2;
+        """
+        )
+        if version == 0:
+            bank.add(db, bank.sample())

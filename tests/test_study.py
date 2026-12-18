@@ -184,6 +184,8 @@ class LocalServerTest(unittest.TestCase):
                 self.assertEqual(status("POST", "/api/home", required), 200)
                 self.assertEqual(status("GET", "/.data/study.sqlite3", {}), 404)
                 self.assertEqual(status("GET", "/backend/server.py", {}), 404)
+                self.assertEqual(status("GET", "/datasets/law-exam/test.json", {}), 404)
+                self.assertEqual(status("POST", "/api/install", {}), 403)
             finally:
                 app.shutdown()
                 thread.join(3)

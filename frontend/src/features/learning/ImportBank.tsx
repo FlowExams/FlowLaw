@@ -3,6 +3,7 @@ import { ArrowRight, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { api } from "@/api";
+import { PackInstaller } from "./PackInstaller";
 
 const headers = "subject,topic,type,text,A,B,C,D,answer,analysis";
 export function ImportBank({ done }: { done: () => void }) {
@@ -34,7 +35,9 @@ export function ImportBank({ done }: { done: () => void }) {
   return (
     <div className="stack">
       <h1>导入题库</h1>
+      <PackInstaller done={done} />
       <Card className="stack panel">
+        <h2>自建题库</h2>
         <label>
           选择 UTF-8 编码的 CSV 或 JSON 文件
           <input

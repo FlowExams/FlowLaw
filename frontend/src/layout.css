@@ -207,6 +207,29 @@ textarea {
   font-size: 16px;
   font-weight: 400;
 }
+.pack-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.pack-option:has(input:checked:not(:disabled)) {
+  border-color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+.pack-option:has(input:disabled) {
+  cursor: default;
+  color: var(--quiet);
+}
+.pack-option input {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  accent-color: var(--ink);
+}
 input::file-selector-button {
   cursor: pointer;
   color: var(--ink);

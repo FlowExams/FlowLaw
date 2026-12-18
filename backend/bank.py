@@ -44,7 +44,7 @@ def choice(value, kind, options, *, draft=False):
     return result
 
 
-def validate(row):
+def validate(row, *, packaged=False):
     if not isinstance(row, dict) or row.keys() - FIELDS:
         raise Problem("存在未知字段或多余的列")
     kind = str(row.get("type"))
@@ -57,7 +57,7 @@ def validate(row):
         raise Problem("请按字母顺序填写选项，判断题仅使用 A、B")
     return (
         field(row, "subject", 40),
-        field(row, "topic", 80),
+        field(row, "topic", 80, packaged),
         kind,
         field(row, "text", 5000),
         json.dumps(opts, ensure_ascii=False),
@@ -92,22 +92,41 @@ def parse(raw, fmt):
     return rows
 
 
-def add(db, rows):
-    count = 0
+def add(db, rows, *, packaged=False):
+    count = total = 0
+    subjects = {}
+    reserved = (
+        set()
+        if packaged
+        else {
+            r[0]
+            for r in db.execute(
+                "SELECT name FROM subjects JOIN packs ON subjects.id=packs.subject"
+            )
+        }
+    )
     for index, row in enumerate(rows, 1):
+        total = index
         try:
-            values = validate(row)
+            values = validate(row, packaged=packaged)
+            if values[0] in reserved:
+                raise Problem("请为自建科目使用其他名称")
         except Problem as exc:
             raise Problem(f"第 {index} 条记录：{exc}") from exc
         digest = hashlib.sha256(json.dumps(values).encode()).hexdigest()
-        db.execute("INSERT OR IGNORE INTO subjects(name) VALUES (?)", (values[0],))
+        name = values[0]
+        if name not in subjects:
+            db.execute("INSERT OR IGNORE INTO subjects(name) VALUES (?)", (name,))
+            subjects[name] = db.execute(
+                "SELECT id FROM subjects WHERE name=?", (name,)
+            ).fetchone()[0]
         record = db.execute(
             """INSERT OR IGNORE INTO questions(subject,topic,kind,body,options,solution,analysis,digest)
-               SELECT id,?,?,?,?,?,?,? FROM subjects WHERE name=?""",
-            (*values[1:], digest, values[0]),
+               VALUES(?,?,?,?,?,?,?,?)""",
+            (subjects[name], *values[1:], digest),
         )
         count += record.rowcount
-    return {"added": count, "skipped": len(rows) - count}
+    return {"added": count, "skipped": total - count}
 
 
 def sample():

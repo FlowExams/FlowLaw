@@ -1,11 +1,10 @@
 """Local practice and mock exams. Each slot refers to an immutable question."""
 
 import json
-import random
 import re
 import time
 
-from . import bank
+from . import bank, packs
 from .bank import Problem
 
 MODES = ("system", "random", "focus", "wrong", "stars", "exam")
@@ -28,40 +27,88 @@ def finish(db, rid, now):
     db.execute("UPDATE runs SET finished=? WHERE id=? AND finished IS NULL", (now, rid))
 
 
-def stats(db, subject=None):
-    return [
-        dict(row)
-        for row in db.execute(
-            """
-      SELECT q.id,q.subject,q.topic,stars.question IS NOT NULL AS star,
-             latest.correct,latest.graded
-        FROM questions q LEFT JOIN stars ON stars.question=q.id
-        LEFT JOIN slots latest ON latest.rowid=(
-          SELECT rowid FROM slots WHERE question=q.id AND graded IS NOT NULL
-          ORDER BY graded DESC,rowid DESC LIMIT 1)
-        WHERE (? IS NULL OR q.subject=?) ORDER BY q.id""",
-            (subject, subject),
-        )
-    ]
+def select_questions(db, subject, mode, total, data):
+    filters = ["q.subject=?"]
+    args = [subject]
+    if data.get("topic") is not None:
+        if not isinstance(data["topic"], str):
+            raise Problem("知识点格式有误")
+        filters.append("q.topic=?")
+        args.append(data["topic"])
+    if data.get("kind") is not None:
+        filters.append("q.kind=?")
+        args.append(integer(data["kind"], 1, 4))
+    join = ""
+    order = "q.id"
+    if mode in ("exam", "random"):
+        order = "random()"
+    elif mode == "stars":
+        join = "JOIN stars ON stars.question=q.id"
+    else:
+        join = """LEFT JOIN slots a ON a.rowid=(
+            SELECT rowid FROM slots WHERE question=q.id AND graded IS NOT NULL
+            ORDER BY graded DESC,rowid DESC LIMIT 1)"""
+        if mode == "wrong":
+            filters.append("a.correct=0")
+        elif mode == "focus":
+            order = (
+                "CASE a.correct WHEN 0 THEN 0 WHEN 1 THEN 2 ELSE 1 END, a.graded, q.id"
+            )
+        else:
+            order = "a.graded, q.id"
+    # All SQL fragments are fixed here. Client values are bound parameters.
+    return db.execute(
+        f"SELECT q.id FROM questions q {join} WHERE {' AND '.join(filters)} ORDER BY {order} LIMIT ?",
+        [*args, total],
+    ).fetchall()
+
+
+def empty_stats(name):
+    return {"name": name, "total": 0, "done": 0, "right": 0, "stars": 0}
 
 
 def summary(db, page):
     subjects = {}
-    for row in db.execute("SELECT * FROM subjects ORDER BY id"):
-        subjects[row["id"]] = dict(row, total=0, done=0, right=0, stars=0, topics={})
-    for q in stats(db):
-        s = subjects[q["subject"]]
-        part = s["topics"].setdefault(
-            q["topic"],
-            {"name": q["topic"], "total": 0, "done": 0, "right": 0, "stars": 0},
+    for row in db.execute("""
+        SELECT s.id,s.name,p.track FROM subjects s LEFT JOIN packs p ON p.subject=s.id ORDER BY s.id
+    """):
+        subjects[row["id"]] = dict(
+            empty_stats(row["name"]),
+            id=row["id"],
+            track=row["track"],
+            topics={},
+            kinds={},
         )
-        for group in (s, part):
-            group["total"] += 1
-            group["done"] += q["correct"] is not None
-            group["right"] += q["correct"] or 0
-            group["stars"] += q["star"]
+    # Aggregate from the compact index. Only look up grades for attempted questions.
+    for row in db.execute("""
+        SELECT subject,topic,kind,count(*) AS total,0 AS done,0 AS right,0 AS stars
+        FROM questions GROUP BY subject,topic,kind
+        UNION ALL
+        SELECT q.subject,q.topic,q.kind,0,count(*),sum(a.correct),0
+        FROM slots a JOIN questions q ON q.id=a.question
+        WHERE a.graded IS NOT NULL AND a.rowid=(
+            SELECT rowid FROM slots WHERE question=a.question AND graded IS NOT NULL
+            ORDER BY graded DESC,rowid DESC LIMIT 1)
+        GROUP BY q.subject,q.topic,q.kind
+        UNION ALL
+        SELECT q.subject,q.topic,q.kind,0,0,0,count(*)
+        FROM stars JOIN questions q ON q.id=stars.question GROUP BY q.subject,q.topic,q.kind
+    """):
+        s = subjects[row["subject"]]
+        groups = [
+            s,
+            s["kinds"].setdefault(row["kind"], dict(empty_stats(""), kind=row["kind"])),
+        ]
+        if row["topic"]:
+            groups.append(
+                s["topics"].setdefault(row["topic"], empty_stats(row["topic"]))
+            )
+        for group in groups:
+            for key in ("total", "done", "right", "stars"):
+                group[key] += row[key]
     for s in subjects.values():
         s["topics"] = list(s["topics"].values())
+        s["kinds"] = [s["kinds"][k] for k in sorted(s["kinds"])]
     runs = [
         dict(row)
         for row in db.execute(
@@ -76,6 +123,7 @@ def summary(db, page):
     ]
     return {
         "subjects": list(subjects.values()),
+        "available": sum(1 for _ in packs.files()),
         "runs": runs[:PAGE_SIZE],
         "more": len(runs) > PAGE_SIZE,
         "page": page,
@@ -88,22 +136,9 @@ def start(db, rid, data, now):
         raise Problem("未识别的学习模式")
     subject = integer(data.get("subject"), 1, 2**31 - 1)
     total = integer(data.get("count"), 1, 100)
-    rows = stats(db, subject)
-    if data.get("topic"):
-        rows = [q for q in rows if q["topic"] == data["topic"]]
-    if mode == "stars":
-        rows = [q for q in rows if q["star"]]
-    if mode == "wrong":
-        rows = [q for q in rows if q["correct"] == 0]
+    rows = select_questions(db, subject, mode, total, data)
     if not rows:
         raise Problem("暂无符合条件的题目")
-    if mode in ("random", "exam"):
-        random.SystemRandom().shuffle(rows)
-    elif mode == "focus":
-        # Revisit mistakes first, then unseen and older correct items.
-        rows.sort(key=lambda q: ({0: 0, None: 1, 1: 2}[q["correct"]], q["graded"] or 0))
-    elif mode == "system":
-        rows.sort(key=lambda q: (q["graded"] is not None, q["graded"] or 0))
     deadline = None
     if mode == "exam":
         if total > len(rows):
@@ -115,7 +150,7 @@ def start(db, rid, data, now):
     )
     db.executemany(
         "INSERT INTO slots(run,pos,question) VALUES(?,?,?)",
-        [(rid, pos, q["id"]) for pos, q in enumerate(rows[:total])],
+        [(rid, pos, q["id"]) for pos, q in enumerate(rows)],
     )
 
 
@@ -170,6 +205,10 @@ def view(db, rid, pos, now):
 
 
 def _handle(db, op, data, now):
+    if op == "catalog":
+        return packs.catalog(db)
+    if op == "install":
+        return packs.install(db, data.get("selection"))
     if op == "import":
         return bank.add(db, bank.parse(data.get("raw"), data.get("format")))
     if op == "home":
