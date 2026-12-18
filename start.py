@@ -12,10 +12,25 @@ from backend.server import DIST, create
 
 
 def main():
-    parser = argparse.ArgumentParser(description="心流物语")
-    parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--open", action="store_true", help="打开浏览器")
-    parser.add_argument("--temporary", action="store_true", help="使用独立的临时数据库")
+    parser = argparse.ArgumentParser(
+        description="启动心流物语 · FlowLaw 本地学习服务。按 Ctrl+C 停止。",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""使用示例
+  python start.py --open                启动并打开学习主页
+  python start.py --port 8766 --open    默认端口被占用时改用 8766
+  python start.py --temporary --open    临时试用，保留原有学习记录""",
+    )
+    parser.add_argument(
+        "--port", type=int, default=8765, help="本地服务端口（默认 %(default)s）"
+    )
+    parser.add_argument(
+        "--open", action="store_true", help="启动后在浏览器中打开学习主页"
+    )
+    parser.add_argument(
+        "--temporary",
+        action="store_true",
+        help="使用独立的临时数据库，退出时清除本次数据",
+    )
     args = parser.parse_args()
     if not (DIST / "index.html").is_file():
         npm = shutil.which("npm.cmd") or shutil.which("npm")
