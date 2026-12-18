@@ -111,16 +111,16 @@ class StudyTest(unittest.TestCase):
     def test_assistant_opt_in(self):
         with patch.dict(
             os.environ,
-            {"XINLIU_MODEL": "demo", "XINLIU_CHAT_URL": "http://example.org/chat"},
+            {"FLOWLAW_MODEL": "demo", "FLOWLAW_CHAT_URL": "http://example.org/chat"},
         ):
             self.assertIsNone(assistant.provider())
         with (
             patch.dict(
                 os.environ,
                 {
-                    "XINLIU_MODEL": "demo",
-                    "XINLIU_CHAT_URL": "https://example.org/chat",
-                    "XINLIU_API_KEY": "",
+                    "FLOWLAW_MODEL": "demo",
+                    "FLOWLAW_CHAT_URL": "https://example.org/chat",
+                    "FLOWLAW_API_KEY": "",
                 },
             ),
             patch("urllib.request.build_opener") as make,
@@ -171,7 +171,7 @@ class LocalServerTest(unittest.TestCase):
                             response.read()
                             return response.status
 
-                required = {"X-Xinliu": "1", "Content-Type": "application/json"}
+                required = {"X-FlowLaw": "1", "Content-Type": "application/json"}
                 self.assertEqual(status("POST", "/api/home", {}), 403)
                 self.assertEqual(
                     status(

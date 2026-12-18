@@ -67,7 +67,7 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < length <= MAX_BODY:
                 raise Problem("请求过大，请拆分导入")
             raw = self.rfile.read(length)
-            if not self.trusted() or self.headers.get("X-Xinliu") != "1":
+            if not self.trusted() or self.headers.get("X-FlowLaw") != "1":
                 return self.send(403, b"{}")
             if (
                 self.headers.get_content_type() != "application/json"

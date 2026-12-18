@@ -16,7 +16,7 @@ export default defineConfig({
     command: "python ../start.py --port " + port + " --temporary",
     port,
     reuseExistingServer: false,
-    env: { XINLIU_CHAT_URL: "", XINLIU_MODEL: "", XINLIU_API_KEY: "" },
+    env: { FLOWLAW_CHAT_URL: "", FLOWLAW_MODEL: "", FLOWLAW_API_KEY: "" },
   },
   projects: [
     { name: "desktop", use: { viewport: { width: 1366, height: 900 } } },

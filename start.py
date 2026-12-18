@@ -30,7 +30,7 @@ def main():
                 cwd=DIST.parent,
                 check=True,
                 env={
-                    k: v for k, v in os.environ.items() if not k.startswith("XINLIU_")
+                    k: v for k, v in os.environ.items() if not k.startswith("FLOWLAW_")
                 },
             )
     temp = tempfile.TemporaryDirectory() if args.temporary else None

@@ -75,7 +75,7 @@ export function ImportBank({ done }: { done: () => void }) {
                 "data:text/csv;charset=utf-8," +
                 encodeURIComponent("\ufeff" + headers + "\r\n")
               }
-              download="xinliu.csv"
+              download="FlowLaw.csv"
             >
               <Download />
               下载 CSV 表头

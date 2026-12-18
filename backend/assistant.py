@@ -14,8 +14,8 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def provider():
-    url = os.getenv("XINLIU_CHAT_URL", "")
-    model = os.getenv("XINLIU_MODEL", "")
+    url = os.getenv("FLOWLAW_CHAT_URL", "")
+    model = os.getenv("FLOWLAW_MODEL", "")
     if not (url and model):
         return None
     try:
@@ -48,7 +48,7 @@ def ask(item, question):
     context = {k: item[k] for k in ("text", "options", "choice", "feedback")}
     body = json.dumps(
         {
-            "model": os.environ["XINLIU_MODEL"],
+            "model": os.environ["FLOWLAW_MODEL"],
             "messages": [
                 {
                     "role": "user",
@@ -60,11 +60,11 @@ def ask(item, question):
         }
     ).encode()
     headers = {"Content-Type": "application/json"}
-    key = os.getenv("XINLIU_API_KEY")
+    key = os.getenv("FLOWLAW_API_KEY")
     if key:
         headers["Authorization"] = f"Bearer {key}"
     try:
-        req = urllib.request.Request(os.environ["XINLIU_CHAT_URL"], body, headers)
+        req = urllib.request.Request(os.environ["FLOWLAW_CHAT_URL"], body, headers)
         opener = urllib.request.build_opener(NoRedirect)
         with opener.open(req, timeout=30) as response:
             answer = json.loads(response.read(256_000))["choices"][0]["message"][

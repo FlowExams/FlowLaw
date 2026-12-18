@@ -63,7 +63,7 @@ export async function api<T>(
 ): Promise<T> {
   const response = await fetch("/api/" + op, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-Xinliu": "1" },
+    headers: { "Content-Type": "application/json", "X-FlowLaw": "1" },
     body: JSON.stringify(data),
     signal: AbortSignal.timeout(40000),
   }).catch(() => {
