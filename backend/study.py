@@ -200,6 +200,7 @@ def view(db, rid, pos, now):
             "correct": bool(q["correct"]),
             "solution": q["solution"],
             "analysis": q["analysis"],
+            "optionAnalysis": json.loads(q["option_analysis"]),
         }
     return {"run": run, "pos": pos, "states": states, "item": item, "now": now}
 

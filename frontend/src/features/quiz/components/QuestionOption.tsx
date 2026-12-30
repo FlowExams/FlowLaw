@@ -44,7 +44,7 @@ export function QuestionOption({
         return "border-emerald-700 bg-emerald-700/5 dark:border-emerald-400 dark:bg-emerald-400/5";
       }
       // 4. 没选 + 错误：灰色 (默认)
-      return "border-border opacity-50";
+      return isExpanded ? "border-border" : "border-border opacity-50";
     }
     if (isSelected) {
       // 选中状态（未提交）：黑色系细框 + 浅中性色背景

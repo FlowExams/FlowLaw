@@ -20,7 +20,11 @@ export function PackInstaller({ done }: { done: () => void }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
-  const [result, setResult] = useState<{ added: number; skipped: number }>();
+  const [result, setResult] = useState<{
+    added: number;
+    updated?: number;
+    skipped: number;
+  }>();
 
   async function refresh() {
     setBusy(true);
@@ -75,7 +79,9 @@ export function PackInstaller({ done }: { done: () => void }) {
       <Card className="panel stack-sm">
         <h2>题库安装完成</h2>
         <p role="status">
-          新增 {number(result.added)} 题，跳过 {number(result.skipped)}{" "}
+          新增 {number(result.added)} 题，
+          {result.updated ? `更新 ${number(result.updated)} 题的解析，` : ""}
+          跳过 {number(result.skipped)}{" "}
           条重复记录。
         </p>
         <Button className="justify-self-start" onClick={done}>

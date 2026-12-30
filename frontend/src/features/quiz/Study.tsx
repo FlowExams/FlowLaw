@@ -197,10 +197,11 @@ export function Study({
                 showAnalysis={!!feedback}
                 isExpanded={expanded === key}
                 analysisText={
-                  (feedback?.solution.includes(key)
+                  feedback?.optionAnalysis[key] ||
+                  ((feedback?.solution.includes(key)
                     ? "正确选项"
                     : "非正确选项") +
-                  (current.includes(key) ? " · 已选" : " · 未选")
+                    (current.includes(key) ? " · 已选" : " · 未选"))
                 }
                 onOptionClick={() => choose(key)}
                 onToggleAnalysis={() =>
@@ -228,6 +229,9 @@ export function Study({
                   你的选择 {current || "—"} · 正确答案 {feedback.solution}
                 </span>
               </div>
+              {Object.keys(feedback.optionAnalysis).length > 0 && (
+                <p className="hint">点击选项查看逐项解析。</p>
+              )}
               {feedback.analysis && (
                 <QuizFooter showAnalysis overallAnalysis={feedback.analysis} />
               )}

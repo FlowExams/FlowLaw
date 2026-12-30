@@ -12,9 +12,9 @@ def connect(path):
 
 def initialize(db):
     version = db.execute("PRAGMA user_version").fetchone()[0]
-    if version == 2:
+    if version == 3:
         return
-    if version not in (0, 1):
+    if version not in (0, 1, 2):
         raise RuntimeError("数据文件版本不兼容")
     initial = (
         """
@@ -40,17 +40,25 @@ def initialize(db):
         if version == 0
         else ""
     )
-    with db:
-        db.executescript(
-            "BEGIN IMMEDIATE;"
-            + initial
-            + """
+    packs = (
+        """
         CREATE TABLE packs(
           id TEXT PRIMARY KEY, track TEXT NOT NULL, version TEXT NOT NULL,
           subject INT NOT NULL UNIQUE REFERENCES subjects
         );
         CREATE INDEX by_kind ON questions(subject,topic,kind);
-        PRAGMA user_version=2;
+        """
+        if version < 2
+        else ""
+    )
+    with db:
+        db.executescript(
+            "BEGIN IMMEDIATE;"
+            + initial
+            + packs
+            + """
+        ALTER TABLE questions ADD COLUMN option_analysis TEXT NOT NULL DEFAULT '{}';
+        PRAGMA user_version=3;
         """
         )
         if version == 0:

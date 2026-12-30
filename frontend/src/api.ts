@@ -55,7 +55,12 @@ export type View = {
     options: Record<string, string>;
     star: boolean;
     choice: string;
-    feedback?: { correct: boolean; solution: string; analysis: string };
+    feedback?: {
+      correct: boolean;
+      solution: string;
+      analysis: string;
+      optionAnalysis: Record<string, string>;
+    };
   };
 };
 export type Action = (

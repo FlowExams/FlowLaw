@@ -10,8 +10,10 @@ from .bank import Problem
 
 ROOT = Path(__file__).resolve().parents[1] / "datasets"
 TRACKS = {"law-exam": "法考", "law-master": "法硕"}
-MAX_BYTES = 16 * 1024 * 1024
+MAX_BYTES = 32 * 1024 * 1024
 MAX_ROWS = 20000
+REQUIRED_FIELDS = {"type", "text", "options", "answer"}
+OPTIONAL_FIELDS = {"analysis", "option_analysis"}
 
 
 def files():
@@ -38,7 +40,7 @@ def read(path):
         with path.open("rb") as source:
             raw = source.read(MAX_BYTES + 1)
         if len(raw) > MAX_BYTES:
-            raise Problem("科目文件超过 16 MiB")
+            raise Problem("科目文件超过 32 MiB")
         rows = json.loads(raw.decode("utf-8-sig"))
     except (OSError, ValueError, RecursionError) as exc:
         raise Problem("无法读取科目文件，请检查 UTF-8 JSON 格式") from exc
@@ -75,7 +77,7 @@ def adapt(rows, name):
     for index, row in enumerate(rows, 1):
         if (
             not isinstance(row, dict)
-            or set(row) != {"type", "text", "options", "answer"}
+            or row.keys() - OPTIONAL_FIELDS != REQUIRED_FIELDS
             or type(row["type"]) is not int
             or row["type"] not in (1, 2, 3)
             or not isinstance(row["options"], dict)
@@ -89,6 +91,8 @@ def adapt(rows, name):
             type=row["type"],
             text=row["text"],
             answer=row["answer"],
+            analysis=row.get("analysis", ""),
+            option_analysis=row.get("option_analysis", {}),
             **row["options"],
         )
 
@@ -99,7 +103,7 @@ def install(db, selection):
     available = {key: (track, path) for key, track, path in files()}
     if selection.keys() - available.keys():
         raise Problem("找不到科目文件，请刷新后重试")
-    added = skipped = 0
+    added = skipped = updated = 0
     for key, requested in selection.items():
         track, path = available[key]
         name = f"{track} · {path.stem}"
@@ -130,7 +134,11 @@ def install(db, selection):
                 (key, track, version, name),
             )
             added += result["added"]
+            updated += result.get("updated", 0)
             skipped += result["skipped"]
         except Problem as exc:
             raise Problem(f"{name}：{exc}") from exc
-    return {"added": added, "skipped": skipped}
+    result = {"added": added, "skipped": skipped}
+    if updated:
+        result["updated"] = updated
+    return result

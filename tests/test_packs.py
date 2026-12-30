@@ -17,6 +17,18 @@ def sample(kind=1, text="示例"):
     }
 
 
+class BundledAnalysisTest(unittest.TestCase):
+    def test_bundled_questions_include_all_explanations(self):
+        for key, _, path in packs.files():
+            with self.subTest(pack=key):
+                _, rows = packs.read(path)
+                for index, row in enumerate(rows, 1):
+                    notes = row.get("option_analysis", {})
+                    self.assertEqual(set(notes), set("ABCD"), index)
+                    for text in (row.get("analysis"), *notes.values()):
+                        self.assertTrue(isinstance(text, str) and text.strip(), index)
+
+
 class PackTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -59,6 +71,11 @@ class PackTest(unittest.TestCase):
         self.write("law-exam/同名.json", [sample()])
         for bad in (
             sample() | {"extra": 1},
+            sample() | {"analysis": None},
+            sample() | {"analysis": "长" * 6001},
+            sample() | {"option_analysis": []},
+            sample() | {"option_analysis": {"E": "无此选项"}},
+            sample() | {"option_analysis": {"A": 1}},
             sample(0),
             sample(True),
             sample() | {"answer": "AA"},
@@ -104,7 +121,8 @@ class PackTest(unittest.TestCase):
         )
 
     def test_kind_filter_exam_and_latest_grade(self):
-        self.write("law-exam/示例.json", [sample(), sample(2), sample(3)])
+        details = {"analysis": "整体说明", "option_analysis": {"A": "甲符合条件"}}
+        self.write("law-exam/示例.json", [sample(), sample(2), sample(3) | details])
         self.call("install", selection=self.selection())
 
         def start(rid, kind, count=1):
@@ -125,7 +143,11 @@ class PackTest(unittest.TestCase):
         self.assertNotIn(
             "feedback", self.call("answer", id=rid, choice="AB", previous="")["item"]
         )
-        self.assertEqual(self.call("submit", id=rid)["states"], ["wrong"])
+        result = self.call("submit", id=rid)
+        self.assertEqual(result["states"], ["wrong"])
+        feedback = result["item"]["feedback"]
+        self.assertEqual(feedback["analysis"], details["analysis"])
+        self.assertEqual(feedback["optionAnalysis"], details["option_analysis"])
         rid += "retry"
         start(rid, 3)
         self.call("answer", id=rid, choice="A", previous="")
@@ -133,18 +155,46 @@ class PackTest(unittest.TestCase):
         s = self.call("home")["subjects"][1]
         self.assertEqual((s["done"], s["right"]), (1, 1))
 
+    def test_pack_analysis_update_preserves_progress_and_stars(self):
+        path = "law-master/示例.json"
+        self.write(path, [sample()])
+        self.call("install", selection=self.selection())
+        rid = "upgrade-pack-001"
+        item = self.call("start", id=rid, subject=2, mode="system", count=1)["item"]
+        self.assertNotIn("feedback", item)
+        self.call("answer", id=rid, choice="A")
+        self.call("star", id=rid, value=True)
+        self.db.executescript(
+            "ALTER TABLE questions DROP COLUMN option_analysis; PRAGMA user_version=2;"
+        )
+        storage.initialize(self.db)
+        for note in ("初版", "修订版"):
+            row = sample() | {"analysis": note, "option_analysis": {"B": "乙不符"}}
+            self.write(path, [row, row])
+            self.assertEqual(
+                self.call("install", selection=self.selection()),
+                {"added": 0, "updated": 1, "skipped": 1},
+            )
+            item = self.call("open", id=rid)["item"]
+            self.assertTrue(item["star"])
+            self.assertEqual(item["feedback"]["analysis"], note)
+            self.assertEqual(item["feedback"]["optionAnalysis"], {"B": "乙不符"})
+            subject = self.call("home")["subjects"][1]
+            self.assertEqual((subject["total"], subject["right"]), (1, 1))
+
     def test_upgrade_preserves_existing_runs(self):
         rid = "existing-0001"
         self.call("start", id=rid, subject=1, mode="system", count=1)
         self.call("answer", id=rid, choice="A")
         before = self.call("open", id=rid)
         self.db.executescript(
+            "ALTER TABLE questions DROP COLUMN option_analysis;"
             "DROP TABLE packs; DROP INDEX by_kind; PRAGMA user_version=1;"
         )
         storage.initialize(self.db)
         storage.initialize(self.db)
         self.assertEqual(self.call("open", id=rid), before)
-        self.assertEqual(self.db.execute("PRAGMA user_version").fetchone()[0], 2)
+        self.assertEqual(self.db.execute("PRAGMA user_version").fetchone()[0], 3)
 
     def test_large_pack_remains_separate_from_manual_import(self):
         rows = [sample(text=f"示例 {i}") for i in range(2001)]

@@ -1,4 +1,4 @@
-"""Validate and append immutable questions. Re-importing a file is safe."""
+"""Validate questions and keep practice history when pack explanations change."""
 
 import csv
 import hashlib
@@ -45,7 +45,8 @@ def choice(value, kind, options, *, draft=False):
 
 
 def validate(row, *, packaged=False):
-    if not isinstance(row, dict) or row.keys() - FIELDS:
+    allowed = FIELDS | {"option_analysis"} if packaged else FIELDS
+    if not isinstance(row, dict) or row.keys() - allowed:
         raise Problem("存在未知字段或多余的列")
     kind = str(row.get("type"))
     if kind not in ("1", "2", "3", "4"):
@@ -55,6 +56,10 @@ def validate(row, *, packaged=False):
     opts = {k: v for k, v in opts.items() if v}
     if ("D" in opts and "C" not in opts) or (kind == 4 and len(opts) != 2):
         raise Problem("请按字母顺序填写选项，判断题仅使用 A、B")
+    notes = row.get("option_analysis", {})
+    if not isinstance(notes, dict) or notes.keys() - opts.keys():
+        raise Problem("选项解析应按选项字母填写")
+    notes = {key: field(notes, key, 6000) for key in sorted(notes)}
     return (
         field(row, "subject", 40),
         field(row, "topic", 80, packaged),
@@ -63,6 +68,7 @@ def validate(row, *, packaged=False):
         json.dumps(opts, ensure_ascii=False),
         choice(row.get("answer"), kind, opts),
         field(row, "analysis", 6000, True),
+        json.dumps(notes, ensure_ascii=False),
     )
 
 
@@ -93,7 +99,7 @@ def parse(raw, fmt):
 
 
 def add(db, rows, *, packaged=False):
-    count = total = 0
+    count = updated = total = 0
     subjects = {}
     reserved = (
         set()
@@ -113,7 +119,9 @@ def add(db, rows, *, packaged=False):
                 raise Problem("请为自建科目使用其他名称")
         except Problem as exc:
             raise Problem(f"第 {index} 条记录：{exc}") from exc
-        digest = hashlib.sha256(json.dumps(values).encode()).hexdigest()
+        # Legacy packs hashed an empty analysis. Keep that identity across updates.
+        identity = (*values[:6], "") if packaged else values[:7]
+        digest = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
         name = values[0]
         if name not in subjects:
             db.execute("INSERT OR IGNORE INTO subjects(name) VALUES (?)", (name,))
@@ -121,12 +129,21 @@ def add(db, rows, *, packaged=False):
                 "SELECT id FROM subjects WHERE name=?", (name,)
             ).fetchone()[0]
         record = db.execute(
-            """INSERT OR IGNORE INTO questions(subject,topic,kind,body,options,solution,analysis,digest)
-               VALUES(?,?,?,?,?,?,?,?)""",
+            """INSERT OR IGNORE INTO questions(subject,topic,kind,body,options,solution,analysis,option_analysis,digest)
+               VALUES(?,?,?,?,?,?,?,?,?)""",
             (subjects[name], *values[1:], digest),
         )
         count += record.rowcount
-    return {"added": count, "skipped": total - count}
+        if packaged and not record.rowcount:
+            updated += db.execute(
+                """UPDATE questions SET analysis=?,option_analysis=?
+                   WHERE digest=? AND (analysis<>? OR option_analysis<>?)""",
+                (*values[6:], digest, *values[6:]),
+            ).rowcount
+    result = {"added": count, "skipped": total - count - updated}
+    if updated:
+        result["updated"] = updated
+    return result
 
 
 def sample():
