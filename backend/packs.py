@@ -103,7 +103,7 @@ def install(db, selection):
     available = {key: (track, path) for key, track, path in files()}
     if selection.keys() - available.keys():
         raise Problem("找不到科目文件，请刷新后重试")
-    added = skipped = updated = 0
+    added = skipped = updated = retired = 0
     for key, requested in selection.items():
         track, path = available[key]
         name = f"{track} · {path.stem}"
@@ -135,10 +135,13 @@ def install(db, selection):
             )
             added += result["added"]
             updated += result.get("updated", 0)
+            retired += result.get("retired", 0)
             skipped += result["skipped"]
         except Problem as exc:
             raise Problem(f"{name}：{exc}") from exc
     result = {"added": added, "skipped": skipped}
     if updated:
         result["updated"] = updated
+    if retired:
+        result["retired"] = retired
     return result

@@ -23,6 +23,7 @@ export function PackInstaller({ done }: { done: () => void }) {
   const [result, setResult] = useState<{
     added: number;
     updated?: number;
+    retired?: number;
     skipped: number;
   }>();
 
@@ -80,9 +81,9 @@ export function PackInstaller({ done }: { done: () => void }) {
         <h2>题库安装完成</h2>
         <p role="status">
           新增 {number(result.added)} 题，
-          {result.updated ? `更新 ${number(result.updated)} 题的解析，` : ""}
-          跳过 {number(result.skipped)}{" "}
-          条重复记录。
+          {result.updated ? `更新 ${number(result.updated)} 题，` : ""}
+          {result.retired ? `移除 ${number(result.retired)} 道旧题，` : ""}
+          跳过 {number(result.skipped)} 条重复记录。
         </p>
         <Button className="justify-self-start" onClick={done}>
           开始学习 <ArrowRight />
@@ -102,7 +103,7 @@ export function PackInstaller({ done }: { done: () => void }) {
         </Button>
       </div>
       <p className="hint">
-        勾选要安装的科目。题目和学习进度保存在本机，重复记录自动跳过。
+        勾选要安装的科目。更新后，新练习和考试只使用新版题目，已有试卷和作答记录仍可查看。
       </p>
       {[...new Set(packs.map((p) => p.track))].map((track) => {
         const group = packs.filter((p) => p.track === track);

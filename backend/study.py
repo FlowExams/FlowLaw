@@ -58,7 +58,7 @@ def select_questions(db, subject, mode, total, data):
             order = "a.graded, q.id"
     # All SQL fragments are fixed here. Client values are bound parameters.
     return db.execute(
-        f"SELECT q.id FROM questions q {join} WHERE {' AND '.join(filters)} ORDER BY {order} LIMIT ?",
+        f"SELECT q.id FROM active_questions q {join} WHERE {' AND '.join(filters)} ORDER BY {order} LIMIT ?",
         [*args, total],
     ).fetchall()
 
@@ -82,17 +82,17 @@ def summary(db, page):
     # Aggregate from the compact index. Only look up grades for attempted questions.
     for row in db.execute("""
         SELECT subject,topic,kind,count(*) AS total,0 AS done,0 AS right,0 AS stars
-        FROM questions GROUP BY subject,topic,kind
+        FROM active_questions GROUP BY subject,topic,kind
         UNION ALL
         SELECT q.subject,q.topic,q.kind,0,count(*),sum(a.correct),0
-        FROM slots a JOIN questions q ON q.id=a.question
+        FROM slots a JOIN active_questions q ON q.id=a.question
         WHERE a.graded IS NOT NULL AND a.rowid=(
             SELECT rowid FROM slots WHERE question=a.question AND graded IS NOT NULL
             ORDER BY graded DESC,rowid DESC LIMIT 1)
         GROUP BY q.subject,q.topic,q.kind
         UNION ALL
         SELECT q.subject,q.topic,q.kind,0,0,0,count(*)
-        FROM stars JOIN questions q ON q.id=stars.question GROUP BY q.subject,q.topic,q.kind
+        FROM stars JOIN active_questions q ON q.id=stars.question GROUP BY q.subject,q.topic,q.kind
     """):
         s = subjects[row["subject"]]
         groups = [
@@ -196,11 +196,17 @@ def view(db, rid, pos, now):
     if q["graded"] is not None and (
         run["mode"] != "exam" or run["finished"] is not None
     ):
+        notes = json.loads(q["option_analysis"])
+        analysis = q["analysis"]
+        # Some packs repeat the four expandable notes verbatim after the summary.
+        if notes.keys() == set("ABCD"):
+            suffix = "".join(f"\n\n{k}项：{notes[k]}" for k in "ABCD")
+            analysis = analysis.removesuffix(suffix)
         item["feedback"] = {
             "correct": bool(q["correct"]),
             "solution": q["solution"],
-            "analysis": q["analysis"],
-            "optionAnalysis": json.loads(q["option_analysis"]),
+            "analysis": analysis,
+            "optionAnalysis": notes,
         }
     return {"run": run, "pos": pos, "states": states, "item": item, "now": now}
 

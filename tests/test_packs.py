@@ -18,11 +18,16 @@ def sample(kind=1, text="示例"):
 
 
 class BundledAnalysisTest(unittest.TestCase):
-    def test_bundled_questions_include_all_explanations(self):
-        for key, _, path in packs.files():
+    def test_bundled_questions_are_unique_and_include_all_explanations(self):
+        for key, track, path in packs.files():
             with self.subTest(pack=key):
                 _, rows = packs.read(path)
-                for index, row in enumerate(rows, 1):
+                seen = set()
+                adapted = packs.adapt(rows, f"{track} · {path.stem}")
+                for index, row in enumerate(adapted, 1):
+                    identity = bank.validate(row, packaged=True)[:6]
+                    self.assertTrue(identity not in seen, f"第 {index} 题重复")
+                    seen.add(identity)
                     notes = row.get("option_analysis", {})
                     self.assertEqual(set(notes), set("ABCD"), index)
                     for text in (row.get("analysis"), *notes.values()):
@@ -49,6 +54,14 @@ class PackTest(unittest.TestCase):
 
     def selection(self):
         return {p["id"]: p["version"] for p in self.call("catalog")}
+
+    def simulate_v3(self):
+        self.db.executescript(
+            "DROP VIEW active_questions; DROP INDEX by_kind;"
+            "ALTER TABLE questions DROP COLUMN active;"
+            "CREATE INDEX by_kind ON questions(subject,topic,kind);"
+            "PRAGMA user_version=3;"
+        )
 
     def test_catalog_is_metadata_only_and_paths_are_closed(self):
         self.assertEqual(self.call("catalog"), [])
@@ -164,6 +177,7 @@ class PackTest(unittest.TestCase):
         self.assertNotIn("feedback", item)
         self.call("answer", id=rid, choice="A")
         self.call("star", id=rid, value=True)
+        self.simulate_v3()
         self.db.executescript(
             "ALTER TABLE questions DROP COLUMN option_analysis; PRAGMA user_version=2;"
         )
@@ -182,11 +196,95 @@ class PackTest(unittest.TestCase):
             subject = self.call("home")["subjects"][1]
             self.assertEqual((subject["total"], subject["right"]), (1, 1))
 
+    def test_replacement_retires_old_questions_but_preserves_runs(self):
+        path = "law-exam/示例.json"
+        old = [sample(text="旧题"), sample(2), sample(3)]
+        self.write(path, old)
+        self.write("law-master/示例.json", [sample()])
+        self.call("install", selection=self.selection())
+        rid = "retired-practice"
+        exam = "retired-exam"
+        self.call("start", id=rid, subject=2, mode="system", count=1, kind=1)
+        self.call("answer", id=rid, choice="B")
+        before = self.call("star", id=rid, value=True)
+        self.call("start", id=exam, subject=2, mode="exam", count=1, minutes=1, kind=2)
+        self.call("answer", id=exam, choice="AB", previous="")
+        self.simulate_v3()
+        storage.initialize(self.db)
+        self.write(path, [sample(2) | {"answer": "CD"}, sample(text="新题")])
+        selection = self.selection()
+        self.assertEqual(
+            self.call("install", selection=selection),
+            {"added": 2, "retired": 3, "skipped": 1},
+        )
+        self.assertEqual(
+            self.call("install", selection=selection), {"added": 0, "skipped": 3}
+        )
+        self.assertEqual(self.call("open", id=rid), before)
+        self.assertEqual(self.call("submit", id=exam)["states"], ["correct"])
+        _, subject, other = self.call("home")["subjects"]
+        self.assertEqual(other["total"], 1)
+        self.assertEqual([s["kind"] for s in subject["kinds"]], [1, 2])
+        self.assertEqual(
+            [subject[k] for k in ("total", "done", "right", "stars")], [2, 0, 0, 0]
+        )
+        for mode in ("stars", "wrong"):
+            with self.assertRaises(Problem):
+                self.call("start", id=rid + mode, subject=2, mode=mode, count=1)
+        for mode in ("random", "focus", "system", "exam"):
+            new = self.call(
+                "start", id=rid + mode, subject=2, mode=mode, count=1, kind=1, minutes=1
+            )
+            self.assertEqual(new["item"]["text"], "新题")
+        unused = self.db.execute(
+            "SELECT 1 FROM questions WHERE subject=2 AND kind=3"
+        ).fetchone()
+        self.assertIsNone(unused)
+        self.write(path, old)
+        self.call("install", selection=self.selection())
+        subject = self.call("home")["subjects"][1]
+        self.assertEqual(
+            (subject["total"], subject["done"], subject["stars"]), (3, 2, 1)
+        )
+
+    def test_failed_replacement_keeps_previous_packs(self):
+        self.write("law-exam/示例.json", [sample(text="原题")])
+        self.call("install", selection=self.selection())
+        self.write("law-exam/示例.json", [sample(text="新题")])
+        self.write("law-master/示例.json", [sample(0)])
+        with self.assertRaises(Problem):
+            self.call("install", selection=self.selection())
+        item = self.call(
+            "start", id="old-pack-active", subject=2, mode="system", count=1
+        )
+        self.assertEqual(item["item"]["text"], "原题")
+        self.assertFalse(self.call("catalog")[0]["installed"])
+
+    def test_feedback_omits_only_a_full_copy_of_the_option_notes(self):
+        notes = {k: f"说明 {k}" for k in "ABCD"}
+        suffix = "".join(f"\n\n{k}项：{v}" for k, v in notes.items())
+        rows = [
+            sample(text="完整重复")
+            | {"analysis": "概要" + suffix, "option_analysis": notes},
+            sample(text="另有补充")
+            | {"analysis": "概要" + suffix + "。", "option_analysis": notes},
+        ]
+        self.write("law-master/示例.json", rows)
+        self.call("install", selection=self.selection())
+        rid = "analysis-display"
+        self.call("start", id=rid, subject=2, mode="system", count=2)
+        for pos, expected in enumerate(("概要", rows[1]["analysis"])):
+            item = self.call("answer", id=rid, pos=pos, choice="A")["item"]
+            feedback = item["feedback"]
+            self.assertEqual(feedback["analysis"], expected)
+            self.assertEqual(feedback["optionAnalysis"], notes)
+
     def test_upgrade_preserves_existing_runs(self):
         rid = "existing-0001"
         self.call("start", id=rid, subject=1, mode="system", count=1)
         self.call("answer", id=rid, choice="A")
         before = self.call("open", id=rid)
+        self.simulate_v3()
         self.db.executescript(
             "ALTER TABLE questions DROP COLUMN option_analysis;"
             "DROP TABLE packs; DROP INDEX by_kind; PRAGMA user_version=1;"
@@ -194,7 +292,7 @@ class PackTest(unittest.TestCase):
         storage.initialize(self.db)
         storage.initialize(self.db)
         self.assertEqual(self.call("open", id=rid), before)
-        self.assertEqual(self.db.execute("PRAGMA user_version").fetchone()[0], 3)
+        self.assertEqual(self.db.execute("PRAGMA user_version").fetchone()[0], 4)
 
     def test_large_pack_remains_separate_from_manual_import(self):
         rows = [sample(text=f"示例 {i}") for i in range(2001)]

@@ -1,4 +1,4 @@
-"""Validate questions and keep practice history when pack explanations change."""
+"""Validate questions, append manual imports and replace bundled subjects."""
 
 import csv
 import hashlib
@@ -98,9 +98,23 @@ def parse(raw, fmt):
     return rows
 
 
+def retire(db, ids):
+    # Keep only historical copies still needed by existing runs or favorites.
+    db.executemany(
+        """DELETE FROM questions WHERE id=?
+           AND NOT EXISTS (SELECT 1 FROM slots WHERE question=questions.id)
+           AND NOT EXISTS (SELECT 1 FROM stars WHERE question=questions.id)""",
+        ((qid,) for qid in ids),
+    )
+    db.executemany(
+        "UPDATE questions SET active=0 WHERE id=?", ((qid,) for qid in ids)
+    )
+
+
 def add(db, rows, *, packaged=False):
     count = updated = total = 0
     subjects = {}
+    previous = {}
     reserved = (
         set()
         if packaged
@@ -128,6 +142,13 @@ def add(db, rows, *, packaged=False):
             subjects[name] = db.execute(
                 "SELECT id FROM subjects WHERE name=?", (name,)
             ).fetchone()[0]
+            if packaged:
+                previous.update(
+                    db.execute(
+                        "SELECT digest,id FROM active_questions WHERE subject=?",
+                        (subjects[name],),
+                    )
+                )
         record = db.execute(
             """INSERT OR IGNORE INTO questions(subject,topic,kind,body,options,solution,analysis,option_analysis,digest)
                VALUES(?,?,?,?,?,?,?,?,?)""",
@@ -135,12 +156,16 @@ def add(db, rows, *, packaged=False):
         )
         count += record.rowcount
         if packaged and not record.rowcount:
+            previous.pop(digest, None)
             updated += db.execute(
-                """UPDATE questions SET analysis=?,option_analysis=?
-                   WHERE digest=? AND (analysis<>? OR option_analysis<>?)""",
+                """UPDATE questions SET active=1,analysis=?,option_analysis=?
+                   WHERE digest=? AND (active=0 OR analysis<>? OR option_analysis<>?)""",
                 (*values[6:], digest, *values[6:]),
             ).rowcount
     result = {"added": count, "skipped": total - count - updated}
+    if previous:
+        retire(db, previous.values())
+        result["retired"] = len(previous)
     if updated:
         result["updated"] = updated
     return result
